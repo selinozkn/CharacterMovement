@@ -1,116 +1,195 @@
-using System.Xml.Serialization;
+using System.Collections;
 using UnityEngine;
 
-
-[RequireComponent(typeof(CharacterController))] //Yanlışlıkla yazılmış class ismi olursa düzeltilir
+[RequireComponent(typeof(CharacterController))]
 public class PlayerMovementController : MonoBehaviour
 {
-    [SerializeField] private CharacterController _controller; //CharacterController referansı
-    [SerializeField] private Joystick _joystick; //Joystick referansı
-    [SerializeField] private Animator _animator; //Animator referansı
+    [Header("Referanslar")]
+    [SerializeField] private CharacterController _controller; // CharacterController referansı
+    [SerializeField] private Joystick _joystick;             // Joystick referansı
+    [SerializeField] private Animator _animator;             // Animator referansı
+    [SerializeField] private Camera _movementCamera;         // Sadece YÖN hesabı için okunur, asla hareket ettirilmez. Boşsa Camera.main kullanılır.
 
-    [SerializeField] private float _walkSpeed = 4f; //Yürüme hızı
-    [SerializeField] private float _sprintSpeed = 7f; //Koşma hızı
-    [SerializeField] private float _jumpHeight = 1.5f; //Zıplama yüksekliği
-    [SerializeField] private float _gravity = -9.81f; //Yerçekimi kuvveti
+    [Header("Hareket")]
+    [SerializeField] private float _walkSpeed = 4f;          // Yürüme hızı
+    [SerializeField] private float _sprintSpeed = 7f;        // Koşma hızı
+    [SerializeField] private float _turnSpeed = 10f;         // Karakterin dönüş yumuşaklığı (büyük = daha hızlı döner)
+    [SerializeField] private float _jumpHeight = 1f;       // Zıplama yüksekliği
+    [SerializeField] private float _gravity = -9.81f;        // Yerçekimi
 
-    [SerializeField] private Transform _groundCheck; //Zemin kontrolü için Transform referansı
-    [SerializeField] private float _groundDistance = 0.25f; //Karakterin tabanından zemine olan mesafe
-    [SerializeField] private LayerMask _groundMask; //Zemin LayerMask'ı
+    [Header("Zemin Kontrolü")]
+    [SerializeField] private Transform _groundCheck;         // Boş obje; script ayaklara otomatik yerleştirir
+    [SerializeField] private float _groundDistance = 0.25f;  // Kontrol küresinin yarıçapı
+    [SerializeField] private LayerMask _groundMask;          // Zemin layer'ı
 
-    private Vector2 _moveInput; //Joystick input değerlerini tutacak vektör
-    private Vector3 _verticalVelocity; //Karakterin düşey hızını tutacak vektör
-    private bool _isGrounded; //Karakterin zeminde olup olmadığını kontrol edecek boolean
+    [Header("Otomatik Ayar")]
+    [Tooltip("Açıkken oyun başında modelin boyu ölçülür; kapsül ve başlangıç yüksekliği buna göre ayarlanır.")]
+    [SerializeField] private bool _autoFitToModel = true;
+
+    private Vector2 _moveInput;
+    private Vector3 _verticalVelocity;
+    private bool _isGrounded;
+    private bool _isReady;
 
     private void Reset()
     {
-        _controller = GetComponent<CharacterController>(); //CharacterController referansını otomatik olarak alır, yani bu script eklendiğinde CharacterController componentini otomatik olarak bulur.
-        _animator = GetComponentInChildren<Animator>(); //Animator referansını otomatik olarak alır, yani bu script eklendiğinde Animator componentini otomatik olarak bulur.
+        _controller = GetComponent<CharacterController>();
+        _animator = GetComponentInChildren<Animator>();
     }
 
     private void Awake()
     {
-        if (_controller == null) //CharacterController referansı null ise, yani inspector'da atanmadıysa
+        if (_controller == null) _controller = GetComponent<CharacterController>();
+        if (_animator == null) _animator = GetComponentInChildren<Animator>();
+        if (_movementCamera == null) _movementCamera = Camera.main;
+
+        _isReady = !_autoFitToModel;
+    }
+
+    private IEnumerator Start()
+    {
+        if (!_autoFitToModel) yield break;
+
+        // İlk kare çizilsin ki animasyon uygulanmış olsun ve model sınırları doğru gelsin
+        yield return new WaitForEndOfFrame();
+        FitControllerToModel();
+        _isReady = true;
+    }
+
+    // Modelin gerçek boyunu ölçer, kapsülü ona uydurur ve karakteri zemine oturtur.
+    private void FitControllerToModel()
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
         {
-            _controller = GetComponent<CharacterController>(); //GetComponent ile otomatik olarak alır
+            bounds.Encapsulate(renderers[i].bounds);
         }
-        if(_animator == null) //Animator referansı null ise, yani inspector'da atanmadıysa
+
+        float pivotY = transform.position.y;
+        float bottom = bounds.min.y - pivotY; // Ayakların pivot'a göre konumu (genelde negatif)
+        float top = bounds.max.y - pivotY;
+        float height = top - bottom;
+        float radius = Mathf.Clamp(height * 0.2f, 0.1f, 0.4f);
+
+        _controller.enabled = false;
+
+        _controller.height = height;
+        _controller.radius = radius;
+        _controller.center = new Vector3(0f, (top + bottom) * 0.5f, 0f);
+
+        // Altındaki zemini bul ve kapsülün alt ucunu zemine oturt
+        Vector3 origin = transform.position + Vector3.up * 10f;
+        if (Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 100f, _groundMask, QueryTriggerInteraction.Ignore))
         {
-            _animator = GetComponentInChildren<Animator>(); //GetComponentInChildren ile otomatik olarak alır
+            Vector3 pos = transform.position;
+            pos.y = hit.point.y - bottom + _controller.skinWidth;
+            transform.position = pos;
         }
+
+        // Zemin kontrol noktası ayakların hizasına
+        if (_groundCheck != null)
+        {
+            _groundCheck.position = new Vector3(transform.position.x, transform.position.y + bottom, transform.position.z);
+        }
+
+        _verticalVelocity = Vector3.zero;
+        _controller.enabled = true;
     }
 
     private void Update()
     {
-        HandleGroundCheck();
+        if (!_isReady) return;
 
+        HandleGroundCheck();
         ReadJoystickInput();
 
-        HandleHorizontalMovement();
+        Vector3 moveDirection = GetCameraRelativeDirection();
 
-        HandleGravity();
-
+        RotateTowardsMovement(moveDirection);
+        Move(moveDirection);
         UpdateAnimations();
     }
 
     private void ReadJoystickInput()
     {
-        if (_joystick != null) //Joystick referansı null değilse
-        {
-            _moveInput.x = _joystick.Horizontal; //Joystick'ın yatay input değerini _moveInput.x'e atar
-            _moveInput.y = _joystick.Vertical; //Joystick'ın dikey input değerini _moveInput.y'e atar
-        }
+        if (_joystick == null) return;
+        _moveInput.x = _joystick.Horizontal;
+        _moveInput.y = _joystick.Vertical;
     }
 
     private void HandleGroundCheck()
     {
-        Vector3 checkPosition = _groundCheck != null ? _groundCheck.position : transform.position; //_groundCheck referansı null değilse, checkPosition'ı _groundCheck.position olarak ayarlar. Eğer _groundCheck null ise, checkPosition'ı karakterin kendi pozisyonu olarak ayarlar.
+        Vector3 checkPosition = _groundCheck != null ? _groundCheck.position : transform.position;
+        _isGrounded = Physics.CheckSphere(checkPosition, _groundDistance, _groundMask, QueryTriggerInteraction.Ignore);
 
-        _isGrounded = Physics.CheckSphere(checkPosition, _groundDistance, _groundMask); //CheckSphere ile karakterin tabanından zemine olan mesafeyi kontrol eder ve _isGrounded boolean'ını günceller. checkposition: kontrol edilecek nokta, _groundDistance: kontrol edilecek yarıçap, _groundMask: hangi layer'lar ile kontrol edileceği
-        if (_isGrounded && _verticalVelocity.y < 0) //Karakter zemindeyse ve düşey hızı negatifse, yani karakter düşüyorsa
+        if (_isGrounded && _verticalVelocity.y < 0f)
         {
-            _verticalVelocity.y = -2f; //Düşey hızı sıfırlar ve karakterin zemine yapışmasını sağlar, rampa gibi eğimli yüzeylerde karakterin havada gibi görünmesini engeller.
+            _verticalVelocity.y = -2f; // Zemine yapışık tutar
         }
     }
 
-    private void HandleHorizontalMovement()
+    // Joystick girdisini kameranın baktığı yöne göre dünya yönüne çevirir.
+    // Kamera sabit durur ve karakteri takip etmez; sadece yönü okunur.
+    private Vector3 GetCameraRelativeDirection()
     {
-        Vector3 moveDirection = (transform.right * _moveInput.x + transform.forward * _moveInput.y); //Karakterin sağ ve ileri yönlerini kullanarak hareket yönünü hesaplar. transform.right: karakterin sağ yönü, transform.forward: karakterin ileri yönü, _moveInput.x: joystick'ın yatay input değeri, _moveInput.y: joystick'ın dikey input değeri
+        Vector3 input = new Vector3(_moveInput.x, 0f, _moveInput.y);
+        if (input.sqrMagnitude < 0.0001f) return Vector3.zero;
 
-        bool isSprinting = _moveInput.magnitude > 0.85f; //Joystick input değerinin büyüklüğü 0.85'ten büyükse, karakter sprint yapıyor demektir. _moveInput.magnitude: joystick input vektörünün büyüklüğü
+        Vector3 camForward = Vector3.forward;
+        Vector3 camRight = Vector3.right;
 
-        float currentSpeed = isSprinting ? _sprintSpeed : _walkSpeed; //Eğer karakter sprint yapıyorsa, currentSpeed'i _sprintSpeed olarak ayarlar. Yapmıyorsa, currentSpeed'i _walkSpeed olarak ayarlar.
+        if (_movementCamera != null)
+        {
+            camForward = _movementCamera.transform.forward;
+            camRight = _movementCamera.transform.right;
+            camForward.y = 0f;
+            camRight.y = 0f;
+            camForward.Normalize();
+            camRight.Normalize();
+        }
 
-        _controller.Move(moveDirection * (currentSpeed * Time.deltaTime)); //CharacterController.Move ile karakteri hareket ettirir. moveDirection: hareket yönü, currentSpeed: hareket hızı, Time.deltaTime: frame süresi
+        Vector3 dir = camRight * input.x + camForward * input.z;
+        return Vector3.ClampMagnitude(dir, 1f);
     }
 
-    private void HandleGravity()
+    // Karakteri joystick'i çevirdiğin yöne döndürür.
+    private void RotateTowardsMovement(Vector3 moveDirection)
     {
-        _verticalVelocity.y += _gravity * Time.deltaTime; //Düşey hızı günceller. _gravity: yerçekimi kuvveti, Time.deltaTime: frame süresi
-        _controller.Move(_verticalVelocity * Time.deltaTime); //CharacterController.Move ile karakterin düşey hareketini uygular. _verticalVelocity: düşey hız vektörü, Time.deltaTime: frame süresi
+        if (moveDirection.sqrMagnitude < 0.01f) return; // Joystick bırakıldıysa dönme
+
+        Quaternion targetRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, _turnSpeed * Time.deltaTime);
+    }
+
+    // Yatay hareket + yerçekimi tek bir Move çağrısında uygulanır.
+    private void Move(Vector3 moveDirection)
+    {
+        bool isSprinting = _moveInput.magnitude > 0.85f;
+        float currentSpeed = isSprinting ? _sprintSpeed : _walkSpeed;
+
+        _verticalVelocity.y += _gravity * Time.deltaTime;
+
+        Vector3 velocity = moveDirection * currentSpeed + _verticalVelocity;
+        _controller.Move(velocity * Time.deltaTime);
     }
 
     private void UpdateAnimations()
     {
-        if (_animator == null) return; //Animator componenti yoksa bu fonksiyonu çalıştırma
+        if (_animator == null) return;
 
-        float targetSpeed = _isGrounded ? Mathf.Clamp01(_moveInput.magnitude) : 0f; //Karakter zemindeyse, targetSpeed'i joystick input büyüklüğüne göre ayarla, eğer değilse targetSpeed'i 0 yap. Mathf.Clamp01: 0 ile 1 arasında bir değer döndürür, yani joystick input büyüklüğü 1'i geçemez.
-
-        _animator.SetFloat("speed", targetSpeed, 0.1f, Time.deltaTime); //Animator'da speed parametresini targetSpeed'e ayarlar, 0.1f: smoothTime, Time.deltaTime: frame süresi
-        _animator.SetBool("isJumping", !_isGrounded); //Animator'da isJumping parametresini karakterin zeminde olup olmamasına göre ayarlar. Eğer karakter zemindeyse, isJumping false olur, eğer değilse true olur.
+        float targetSpeed = _isGrounded ? Mathf.Clamp01(_moveInput.magnitude) : 0f;
+        _animator.SetFloat("speed", targetSpeed, 0.1f, Time.deltaTime);
+        _animator.SetBool("isJumping", !_isGrounded);
     }
 
     public void Jump()
     {
-        if (_isGrounded) //Karakter zemindeyse
-        {
-            _verticalVelocity.y = Mathf.Sqrt(_jumpHeight * -2f * _gravity); //Zıplama yüksekliği (_jumpHeight) ve yerçekimi kuvvetini ( gravity) kullanarak karakterin zıplamasını sağlar. Mathf.Sqrt: karekök hesaplar
-            if(_animator != null)
-            {
-                _animator.SetBool("isJumping", true); //Animator'da isJumping parametresini true yapar, böylece zıplama animasyonu oynatılır
-            }
-        }
+        if (!_isGrounded) return;
 
+        _verticalVelocity.y = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+        if (_animator != null) _animator.SetBool("isJumping", true);
     }
-
 }

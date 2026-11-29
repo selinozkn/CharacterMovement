@@ -145,7 +145,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1
+      value: 1.05
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
       propertyPath: m_LocalPosition.z
@@ -188,9 +188,6 @@ PrefabInstance:
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 963194228}
-    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 608284562}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
@@ -202,9 +199,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
       insertIndex: -1
       addedObject: {fileID: 269141143}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 269141142}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: d7c2c661ba65bed4b895f5ff58969e73, type: 3}
       insertIndex: -1
       addedObject: {fileID: 269141141}
@@ -233,9 +227,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovementController
   _controller: {fileID: 269141143}
   _joystick: {fileID: 1480302496}
-  _animator: {fileID: 0}
-  _walkSpeed: 4
-  _sprintSpeed: 7
+  _animator: {fileID: 269141145}
+  _movementCamera: {fileID: 963194227}
+  _walkSpeed: 1.5
+  _sprintSpeed: 3.5
+  _turnSpeed: 10
   _jumpHeight: 1.5
   _gravity: -9.81
   _groundCheck: {fileID: 608284562}
@@ -243,23 +239,7 @@ MonoBehaviour:
   _groundMask:
     serializedVersion: 2
     m_Bits: 8
---- !u!114 &269141142
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 269141139}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: dc0ec44d376a2984f9e4cc67e2f8d767, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TouchCameraController
-  _playerBody: {fileID: 269141140}
-  _cameraBody: {fileID: 963194228}
-  _touchSensitivity: 0.15
-  _upperLookLimit: 80
-  _lowerLookLimit: -80
+  _autoFitToModel: 1
 --- !u!143 &269141143
 CharacterController:
   m_ObjectHideFlags: 0
@@ -278,13 +258,13 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.5
+  m_Height: 1.8
+  m_Radius: 0.3
   m_SlopeLimit: 45
   m_StepOffset: 0.3
-  m_SkinWidth: 0.08
+  m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Center: {x: 0, y: 0.9, z: 0}
 --- !u!136 &269141144
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -459,7 +439,7 @@ Transform:
   m_GameObject: {fileID: 608284561}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -1, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -897,13 +877,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 963194225}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.3378346, y: 0, z: 0, w: 0.9412055}
-  m_LocalPosition: {x: 0, y: 1.4, z: -0.8}
+  m_LocalRotation: {x: 0.2588191, y: 0, z: 0, w: 0.9659258}
+  m_LocalPosition: {x: 0, y: 3, z: -1.6}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 269141140}
-  m_LocalEulerAnglesHint: {x: 39.49, y: 0, z: 0}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 30, y: 0, z: 0}
 --- !u!1 &1129350514
 GameObject:
   m_ObjectHideFlags: 0
@@ -1239,6 +1219,7 @@ SceneRoots:
   m_Roots:
   - {fileID: 705507995}
   - {fileID: 905948036}
+  - {fileID: 963194228}
   - {fileID: 269141138}
   - {fileID: 559292218}
   - {fileID: 1129350517}
